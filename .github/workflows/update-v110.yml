@@ -13,6 +13,8 @@ on:
     branches: [main]
     paths:
       - 'scripts/aggregate.py'
+      - 'scripts/build_shadowrocket.py'
+      - 'tests/test_shadowrocket_conversion.py'
       - 'tests/test_aggregate.py'
       - 'scripts/analyze_rules_v1102.py'
       - 'scripts/archive_release_v110.py'
@@ -67,6 +69,15 @@ jobs:
           else
             python scripts/audit_rules_v110.py --out-dir rules/v1.10 --report reports/v1.10 --policy-file config/policies_v110.json --head-rule-prefix rules/v1.10 --head-report-prefix reports/v1.10 --report-version V1.10
           fi
+      - name: 构建独立 Shadowrocket 测试配置（失败不影响 QX）
+        continue-on-error: true
+        run: |
+          python scripts/build_shadowrocket.py \
+            --before rules/v1.10/BeforeTikTok.list \
+            --after rules/v1.10/AfterTikTok.list \
+            --policies config/policies_v110.json \
+            --output shadowrocket/Shadowrocket_V1.10.conf \
+            --report shadowrocket/conversion.json
       - name: 保留审计报告和规则文件
         if: always()
         uses: actions/upload-artifact@v6
@@ -75,6 +86,7 @@ jobs:
           path: |
             reports/v1.10/
             rules/v1.10/
+            shadowrocket/
           retention-days: 7
           if-no-files-found: warn
       - name: 安全发布 V1.10
@@ -82,6 +94,9 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add rules/v1.10/ reports/v1.10/
+          if [ -f shadowrocket/Shadowrocket_V1.10.conf ] && [ -f shadowrocket/conversion.json ]; then
+            git add shadowrocket/Shadowrocket_V1.10.conf shadowrocket/conversion.json
+          fi
           if git diff --cached --quiet; then
             echo 'V1.10 规则及报告没有内容变化，不创建无意义提交'
           else
