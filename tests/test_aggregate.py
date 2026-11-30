@@ -1,8 +1,11 @@
 import sys
+import io
 import unittest
+import urllib.error
+from unittest.mock import patch
 from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
-from aggregate import aggregate, parse_source, AggregationError
+from aggregate import aggregate, parse_source, AggregationError, fetch_text, github_raw_mirror
 
 
 def mk(tag, policy):
@@ -55,5 +58,92 @@ class AggregationTests(unittest.TestCase):
             return 'HOST,example.org,direct'
         with self.assertRaises(AggregationError):
             aggregate([a,b],fetch)
+
+
+
+class FakeResponse(io.BytesIO):
+    def __init__(self, url, data):
+        super().__init__(data)
+        self.url = url
+
+    def geturl(self):
+        return self.url
+
+
+class SourceFailoverTests(unittest.TestCase):
+    URL = ('https://cdn.jsdelivr.net/gh/blackmatrix7/ios_rule_script@master/'
+           'rule/QuantumultX/Netflix/Netflix.list')
+    RAW = ('https://raw.githubusercontent.com/blackmatrix7/ios_rule_script/master/'
+           'rule/QuantumultX/Netflix/Netflix.list')
+
+    def test_mirror_url_is_same_repo_and_ref(self):
+        self.assertEqual(github_raw_mirror(self.URL), self.RAW)
+        self.assertIsNone(github_raw_mirror('https://evil.example/gh/a/b@main/abc.list'))
+        self.assertIsNone(github_raw_mirror(
+            'https://cdn.jsdelivr.net/gh/a/b@main/../secret.list'))
+        self.assertIsNone(github_raw_mirror(
+            'https://cdn.jsdelivr.net/gh/a/b@main/abc.list?token=secret'))
+        self.assertIsNone(github_raw_mirror(
+            'https://cdn.jsdelivr.net/gh/a/b@main/%2e%2e/abc.list'))
+
+    def test_cdn_success_keeps_original_download(self):
+        seen = []
+        def http(req, timeout):
+            seen.append(req.full_url)
+            return FakeResponse(req.full_url, b'HOST-SUFFIX,example.com,PROXY')
+        with patch('aggregate.urllib.request.urlopen', side_effect=http):
+            value = fetch_text(self.URL)
+        self.assertEqual(value, 'HOST-SUFFIX,example.com,PROXY')
+        self.assertEqual(seen, [self.URL])
+
+    def test_http_403_switches_to_raw_without_dropping_source(self):
+        seen = []
+        def http(req, timeout):
+            seen.append(req.full_url)
+            if req.full_url == self.URL:
+                raise urllib.error.HTTPError(req.full_url, 403, 'Forbidden', None, None)
+            self.assertEqual(req.full_url, self.RAW)
+            return FakeResponse(self.RAW, b'HOST-SUFFIX,example.com,PROXY')
+        with patch('aggregate.urllib.request.urlopen', side_effect=http):
+            value = fetch_text(self.URL)
+        self.assertIn('HOST-SUFFIX,example.com', value)
+        self.assertEqual(seen, [self.URL, self.RAW])
+
+    def test_http_503_switches_to_raw(self):
+        def http(req, timeout):
+            if req.full_url == self.URL:
+                raise urllib.error.HTTPError(req.full_url, 503, 'Unavailable', None, None)
+            return FakeResponse(self.RAW, b'HOST,example.org,PROXY')
+        with patch('aggregate.urllib.request.urlopen', side_effect=http):
+            self.assertEqual(fetch_text(self.URL), 'HOST,example.org,PROXY')
+
+    def test_both_mirrors_fail_closed(self):
+        seen = []
+        def http(req, timeout):
+            seen.append(req.full_url)
+            raise urllib.error.HTTPError(req.full_url, 403, 'Forbidden', None, None)
+        with patch('aggregate.urllib.request.urlopen', side_effect=http), \
+             patch('aggregate.time.sleep') as sleep:
+            with self.assertRaisesRegex(AggregationError, 'CDN及同仓库Raw均不可用'):
+                fetch_text(self.URL)
+        self.assertEqual(seen, [self.URL, self.RAW, self.URL, self.RAW])
+        sleep.assert_called_once_with(1)
+
+    def test_disallowed_redirect_is_not_accepted_or_fallen_back(self):
+        seen = []
+        def http(req, timeout):
+            seen.append(req.full_url)
+            return FakeResponse('https://evil.example/inject.list',
+                                b'HOST-SUFFIX,inject.com,PROXY')
+        with patch('aggregate.urllib.request.urlopen', side_effect=http):
+            with self.assertRaisesRegex(AggregationError, '未授权主机'):
+                fetch_text(self.URL)
+        self.assertEqual(seen, [self.URL])
+
+    def test_untrusted_input_never_fetched(self):
+        with patch('aggregate.urllib.request.urlopen') as http:
+            with self.assertRaisesRegex(AggregationError, '不允许的资源地址'):
+                fetch_text('http://cdn.jsdelivr.net/gh/a/b@main/x.list')
+        http.assert_not_called()
 
 if __name__=='__main__': unittest.main()
