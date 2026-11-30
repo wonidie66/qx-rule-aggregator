@@ -62,6 +62,38 @@ class ShadowrocketBuildTests(unittest.TestCase):
         self.assertIn("update-url = https://raw.githubusercontent.com/", conf)
         self.assertNotIn("[mitm]", conf.lower())
 
+    def test_user_general_settings_survive_regeneration(self):
+        self.sample()
+        config, _ = render(self.before, self.after, self.policies)
+        general = config.split("[General]\\n", 1)[1].split("[Proxy Group]", 1)[0]
+        required_lines = [
+            "proxy-dns-server = 223.6.6.6,119.29.29.29,8.8.8.8,https://cloudflare-dns.com/dns-query#no-h3,tls://one.one.one.one,https://dns.google/dns-query#no-h3,tls://dns.google,https://dns.alidns.com/dns-query#no-h3,tls://dns.alidns.com,https://doh.pub/dns-query#no-h3,tls://dot.pub",
+            "skip-proxy = 192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,localhost,*.local,captive.apple.com",
+            "dns-server = https://cloudflare-dns.com/dns-query#no-h3,tls://one.one.one.one,https://dns.google/dns-query#no-h3,tls://dns.google,https://dns.alidns.com/dns-query#no-h3,tls://dns.alidns.com,https://doh.pub/dns-query#no-h3,tls://dot.pub",
+            "fallback-dns-server = 1.1.1.1,8.8.8.8,223.5.5.5,119.29.29.29",
+            "direct-dns-server = 223.5.5.5",
+            "ipv6 = false",
+            "prefer-ipv6 = false",
+            "dns-direct-system = false",
+            "private-ip-answer = false",
+            "icmp-auto-reply = true",
+            "hijack-dns = any:53",
+            "udp-policy-not-supported-behaviour = REJECT",
+            "block-quic = always-allow",
+        ]
+        for line in required_lines:
+            with self.subTest(setting=line.split(" = ", 1)[0]):
+                self.assertIn(line + "\\n", general)
+                self.assertEqual(general.count(line + "\\n"), 1)
+        self.assertIn("# IPv6：", general)
+        self.assertIn("# Hysteria2 本身基于 QUIC/UDP，保持允许更合适。", general)
+        self.assertIn("update-url = https://raw.githubusercontent.com/", general)
+        self.assertNotIn("bypass-system = true", general)
+        self.assertNotIn("fallback-dns-server = system", general)
+        self.assertEqual(config.count("[General]"), 1)
+        self.assertEqual(config.count("[Proxy Group]"), 1)
+        self.assertEqual(config.count("[Rule]"), 1)
+
     def test_undefined_policy_fails_closed(self):
         self.sample()
         self.before.write_text("HOST,example.com,UNDECLARED\n", encoding="utf-8")
