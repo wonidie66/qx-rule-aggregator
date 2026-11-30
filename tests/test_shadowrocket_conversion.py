@@ -87,6 +87,8 @@ class ShadowrocketBuildTests(unittest.TestCase):
                 self.assertIn(line, general_lines)
                 self.assertEqual(general_lines.count(line), 1)
         self.assertIn("# IPv6：", general)
+        self.assertIn("# 此前开启 IPv6 后曾出现机场入口域名解析失败、连接超时，因此已手动关闭。", general)
+        self.assertNotIn("# 开启 IPv6，但默认仍优先 IPv4。", general)
         self.assertIn("# Hysteria2 本身基于 QUIC/UDP，保持允许更合适。", general)
         self.assertIn("update-url = https://raw.githubusercontent.com/", general)
         self.assertNotIn("bypass-system = true", general)

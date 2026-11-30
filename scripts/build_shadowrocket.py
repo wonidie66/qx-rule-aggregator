@@ -58,8 +58,8 @@ fallback-dns-server = 1.1.1.1,8.8.8.8,223.5.5.5,119.29.29.29
 direct-dns-server = 223.5.5.5
 
 # IPv6：
-# 开启 IPv6，但默认仍优先 IPv4。
-# 你移动热点访问 Cloudflare 时经常可直接使用 IPv6，因此这里保留 IPv6。
+# 此前开启 IPv6 后曾出现机场入口域名解析失败、连接超时，因此已手动关闭。
+# 保留 IPv4 优先配置；如以后要重新启用 IPv6，应先验证机场入口域名解析与连接情况。
 ipv6 = false
 prefer-ipv6 = false
 
