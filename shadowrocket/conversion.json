@@ -1,0 +1,18 @@
+{
+  "source": "QX V1.10 aggregated public files",
+  "count": 22056,
+  "before": 1643,
+  "after": 20413,
+  "types": {
+    "HOST": 570,
+    "HOST-SUFFIX": 19707,
+    "HOST-KEYWORD": 74,
+    "IP-CIDR": 1509,
+    "IP-ASN": 9,
+    "HOST-WILDCARD": 26,
+    "USER-AGENT": 109,
+    "IP6-CIDR": 52
+  },
+  "groups": 24,
+  "note": "Converted static rules only. Native advertising and TikTok remain external."
+}
