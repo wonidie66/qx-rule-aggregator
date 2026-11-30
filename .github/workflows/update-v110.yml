@@ -12,6 +12,8 @@ on:
   push:
     branches: [main]
     paths:
+      - 'scripts/aggregate.py'
+      - 'tests/test_aggregate.py'
       - 'scripts/analyze_rules_v1102.py'
       - 'scripts/archive_release_v110.py'
       - 'tests/test_archive_release_v110.py'
