@@ -42,3 +42,12 @@ https://raw.githubusercontent.com/wonidie66/qx-rule-aggregator/main/shadowrocket
 ## 回退
 
 始终保留原先 Shadowrocket 配置作为备份；如测试发生异常，切回原配置。Quantumult X 的两份已验收规则文件完全不受本测试版影响。
+
+## 2026-11-30：用户自定义 General 参数替换
+
+- 已将用户指定的 `proxy-dns-server`、`skip-proxy`、`dns-server`、`fallback-dns-server`、`direct-dns-server`、`ipv6`、`prefer-ipv6`、`dns-direct-system`、`private-ip-answer`、`icmp-auto-reply`、`hijack-dns`、`udp-policy-not-supported-behaviour`、`block-quic` 完整写入 `scripts/build_shadowrocket.py`，保证每次 GitHub 定期转换都会再次使用该段，而非被旧默认值覆盖。
+- **额外保留** `update-url` 指向本仓库的 Shadowrocket 配置，以维持客户端远程更新；此项未出现在用户提供的片段中，但为现有维护设计所需。
+- **配置原值优先**：用户注释声称“开启 IPv6”，而 `ipv6 = false` 实际表示关闭。当前不擅自把 `false` 改成 `true`，请以后以参数为准。
+- **待真机核验**：`hijack-dns = any:53` 的可接受性尚未由本仓库的测试确证；部分社区配置使用 `:53` 或明确 `IP:53`。如 Shadowrocket 加载配置时提示格式错误，应优先排查此项，再根据客户端实际支持语法调整。自动测试仅验证文本生成，并不能证明客户端语义和性能。
+- `private-ip-answer = false` 可能使某些返回私有地址的域名被判为 DNS 劫持并代理，局域网和内部服务需要进行实际访问测试。
+- `block-quic = always-allow` 是不主动屏蔽 QUIC，而非对特定代理协议连接必然可用的承诺。
