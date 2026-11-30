@@ -81,10 +81,11 @@ class ShadowrocketBuildTests(unittest.TestCase):
             "udp-policy-not-supported-behaviour = REJECT",
             "block-quic = always-allow",
         ]
+        general_lines = general.splitlines()
         for line in required_lines:
             with self.subTest(setting=line.split(" = ", 1)[0]):
-                self.assertIn(line + "\n", general)
-                self.assertEqual(general.count(line + "\n"), 1)
+                self.assertIn(line, general_lines)
+                self.assertEqual(general_lines.count(line), 1)
         self.assertIn("# IPv6：", general)
         self.assertIn("# Hysteria2 本身基于 QUIC/UDP，保持允许更合适。", general)
         self.assertIn("update-url = https://raw.githubusercontent.com/", general)
