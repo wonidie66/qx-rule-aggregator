@@ -45,6 +45,39 @@ REGIONS = {
 }
 
 
+GENERAL_LINES = """[General]
+proxy-dns-server = 223.6.6.6,119.29.29.29,8.8.8.8,https://cloudflare-dns.com/dns-query#no-h3,tls://one.one.one.one,https://dns.google/dns-query#no-h3,tls://dns.google,https://dns.alidns.com/dns-query#no-h3,tls://dns.alidns.com,https://doh.pub/dns-query#no-h3,tls://dot.pub
+
+
+# 局域网和本机地址不走代理
+skip-proxy = 192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,localhost,*.local,captive.apple.com
+
+# DNS
+dns-server = https://cloudflare-dns.com/dns-query#no-h3,tls://one.one.one.one,https://dns.google/dns-query#no-h3,tls://dns.google,https://dns.alidns.com/dns-query#no-h3,tls://dns.alidns.com,https://doh.pub/dns-query#no-h3,tls://dot.pub
+fallback-dns-server = 1.1.1.1,8.8.8.8,223.5.5.5,119.29.29.29
+direct-dns-server = 223.5.5.5
+
+# IPv6：
+# 开启 IPv6，但默认仍优先 IPv4。
+# 你移动热点访问 Cloudflare 时经常可直接使用 IPv6，因此这里保留 IPv6。
+ipv6 = false
+prefer-ipv6 = false
+
+# DNS / TUN
+dns-direct-system = false
+private-ip-answer = false
+icmp-auto-reply = true
+hijack-dns = any:53
+
+# UDP
+udp-policy-not-supported-behaviour = REJECT
+
+# 不主动屏蔽 QUIC。
+# Hysteria2 本身基于 QUIC/UDP，保持允许更合适。
+block-quic = always-allow
+""".splitlines()
+
+
 def parse_rules(path: Path, allowed: set[str]) -> tuple[list[str], Counter]:
     lines: list[str] = []
     types: Counter = Counter()
@@ -128,11 +161,9 @@ def render(before: Path, after: Path, policy_file: Path) -> tuple[str, dict]:
         "# 独立 Shadowrocket 原生广告 / Semporia TikTok 规则仍由原作者提供。",
         "# 注意：仅保留静态规则排列，不保证与 Quantumult X 运行时匹配机制完全一致。",
         "",
-        "[General]",
-        "bypass-system = true",
-        "skip-proxy = localhost, *.local, 127.0.0.0/8, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16",
-        "dns-server = 223.5.5.5,119.29.29.29",
-        "fallback-dns-server = system",
+        *GENERAL_LINES,
+        # Shadowrocket 的远程更新入口不在用户提供的 General 段中，
+        # 但为避免配置不能跟随 GitHub 自动更新，此项必须继续保留。
         f"update-url = {REMOTE_CONF}",
         "",
         *group_section,
