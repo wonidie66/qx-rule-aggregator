@@ -1,5 +1,6 @@
 import sys
 import io
+import json
 import unittest
 import urllib.error
 from unittest.mock import patch
@@ -85,6 +86,17 @@ class SourceFailoverTests(unittest.TestCase):
             'https://cdn.jsdelivr.net/gh/a/b@main/abc.list?token=secret'))
         self.assertIsNone(github_raw_mirror(
             'https://cdn.jsdelivr.net/gh/a/b@main/%2e%2e/abc.list'))
+
+    def test_all_declared_v110_sources_have_safely_derived_raw_mirror(self):
+        manifest_path = Path(__file__).resolve().parents[1] / 'sources_v110.json'
+        sources = json.loads(manifest_path.read_text(encoding='utf-8'))['sources']
+        self.assertEqual(len(sources), 105)
+        for item in sources:
+            with self.subTest(source=item['tag']):
+                mirror = github_raw_mirror(item['url'])
+                self.assertIsNotNone(mirror)
+                self.assertTrue(mirror.startswith('https://raw.githubusercontent.com/'))
+                self.assertTrue(mirror.endswith('.list'))
 
     def test_cdn_success_keeps_original_download(self):
         seen = []
