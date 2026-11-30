@@ -40,6 +40,15 @@ jobs:
             --report "${RUNNER_TEMP}/qx-v1102-analysis"
           python -c "import json,os,pathlib; p=pathlib.Path(os.environ['RUNNER_TEMP'])/'qx-v1102-analysis/priority_audit.json'; a=json.loads(p.read_text(encoding='utf-8')); assert a['rule_count'] > 1000; assert a['domain_candidates'] >= 0"
 
+      - name: 验证 Shadowrocket V1.10 原生配置转换
+        run: |
+          python scripts/build_shadowrocket.py \
+            --before rules/v1.10/BeforeTikTok.list \
+            --after rules/v1.10/AfterTikTok.list \
+            --policies config/policies_v110.json \
+            --output "${RUNNER_TEMP}/Shadowrocket_V1.10.conf" \
+            --report "${RUNNER_TEMP}/Shadowrocket_conversion.json"
+          python -c "import json,os,pathlib; root=pathlib.Path(os.environ['RUNNER_TEMP']); j=json.loads((root/'Shadowrocket_conversion.json').read_text(encoding='utf-8')); t=(root/'Shadowrocket_V1.10.conf').read_text(encoding='utf-8'); assert j['count'] > 20000 and j['groups']==24 and t.count('[Rule]')==1 and 'FINAL,分流-海外通用' in t"
       - name: 保存 V1.10.2 完整规则分析报告供下载
         if: always()
         uses: actions/upload-artifact@v6
