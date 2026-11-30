@@ -33,32 +33,79 @@ class AggregationError(RuntimeError):
     pass
 
 
-def fetch_text(url: str) -> str:
-    """只获取公开 HTTPS 规则；限制返回体尺寸，失败会重试。"""
+def github_raw_mirror(url: str) -> str | None:
+    """仅将标准 jsDelivr GitHub 资源映射到同一 GitHub 仓库、分支和路径。
+
+    不开放任意镜像主机，不处理 URL 参数、百分号编码或路径穿越。
+    """
     u = urlparse(url)
-    if u.scheme != 'https' or u.hostname not in EXPECTED_HOSTS or u.username or u.password:
+    if (u.scheme != 'https' or u.netloc != 'cdn.jsdelivr.net' or
+            u.params or u.query or u.fragment):
+        return None
+    match = re.fullmatch(
+        r'/gh/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)@([A-Za-z0-9_.-]+)/(.+)',
+        u.path,
+    )
+    if not match:
+        return None
+    owner, repo, ref, relpath = match.groups()
+    parts = relpath.split('/')
+    if ('%' in relpath or '\\' in relpath or
+            any(p in ('', '.', '..') for p in parts) or
+            not relpath.endswith('.list')):
+        return None
+    return f'https://raw.githubusercontent.com/{owner}/{repo}/{ref}/{relpath}'
+
+
+def _fetch_once(url: str) -> str:
+    """下载单个受信任来源。错误重定向和越界内容一律阻断。"""
+    u = urlparse(url)
+    if (u.scheme != 'https' or u.hostname not in EXPECTED_HOSTS or
+            u.username or u.password):
         raise AggregationError(f'不允许的资源地址: {url}')
-    last_error = None
-    for attempt in range(3):
-        try:
-            req = urllib.request.Request(url, headers={
-                'User-Agent': 'QX-Rule-Aggregator/1.0',
-                'Accept': 'text/plain',
-            })
-            with urllib.request.urlopen(req, timeout=35) as res:
-                # 禁止把来自不可信跳转的结果当成公开规则资源。
-                dest = urlparse(res.geturl())
-                if dest.scheme != 'https' or dest.hostname not in EXPECTED_HOSTS:
-                    raise AggregationError(f'下载重定向到未授权主机: {dest.hostname}')
-                data = res.read(MAX_SINGLE_BYTES + 1)
-                if len(data) > MAX_SINGLE_BYTES:
-                    raise AggregationError(f'单文件超过10 MiB限制: {url}')
-            return data.decode('utf-8-sig')
-        except (OSError, UnicodeError, urllib.error.URLError) as exc:
-            last_error = exc
-            if attempt != 2:
-                time.sleep(2 ** attempt)
-    raise AggregationError(f'资源获取失败: {url}: {last_error}')
+    req = urllib.request.Request(url, headers={
+        'User-Agent': 'QX-Rule-Aggregator/1.1',
+        'Accept': 'text/plain',
+    })
+    with urllib.request.urlopen(req, timeout=30) as res:
+        dest = urlparse(res.geturl())
+        if (dest.scheme != 'https' or dest.hostname not in EXPECTED_HOSTS or
+                dest.username or dest.password):
+            raise AggregationError(f'下载重定向到未授权主机: {dest.hostname}')
+        data = res.read(MAX_SINGLE_BYTES + 1)
+        if len(data) > MAX_SINGLE_BYTES:
+            raise AggregationError(f'单文件超过10 MiB限制: {url}')
+    return data.decode('utf-8-sig')
+
+
+def fetch_text(url: str) -> str:
+    """CDN不可用时尝试同源 GitHub Raw；全部失败仍拒绝发布。
+
+    仅网络/HTTP/编码故障可以切换镜像。安全校验和规则解析错误不得绕过。
+    """
+    u = urlparse(url)
+    if (u.scheme != 'https' or u.hostname not in EXPECTED_HOSTS or
+            u.username or u.password):
+        raise AggregationError(f'不允许的资源地址: {url}')
+    raw = github_raw_mirror(url)
+    candidates = [url] + ([raw] if raw else [])
+    errors = []
+    for attempt in range(2):
+        for index, candidate in enumerate(candidates):
+            try:
+                content = _fetch_once(candidate)
+                if index:
+                    print(f'源站CDN不可用，已从同仓库 GitHub Raw 获取：{url}',
+                          file=sys.stderr)
+                return content
+            except (OSError, UnicodeError, urllib.error.URLError) as exc:
+                errors.append(f'{urlparse(candidate).hostname}: {type(exc).__name__}: {exc}')
+        if attempt == 0:
+            time.sleep(1)
+    raise AggregationError(
+        f'资源获取失败（CDN及同仓库Raw均不可用，不使用旧缓存）: {url}; '
+        + ' | '.join(errors)
+    )
 
 
 def load_manifest(path: Path) -> list[dict]:
@@ -120,7 +167,7 @@ def parse_source(text: str, src: dict) -> list[tuple[str, str, str, int]]:
 def aggregate(sources: list[dict], fetch: Callable[[str],str], display_version='V1.8'):
     """返回列表文本与报告。严格保留原始源顺序和源内规则顺序。"""
     contents = [None] * len(sources)
-    with ThreadPoolExecutor(max_workers=8) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         futures = {pool.submit(fetch,src['url']):i for i,src in enumerate(sources)}
         for future in as_completed(futures):
             i = futures[future]
