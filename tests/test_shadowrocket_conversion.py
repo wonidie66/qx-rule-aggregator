@@ -65,7 +65,7 @@ class ShadowrocketBuildTests(unittest.TestCase):
     def test_user_general_settings_survive_regeneration(self):
         self.sample()
         config, _ = render(self.before, self.after, self.policies)
-        general = config.split("[General]\\n", 1)[1].split("[Proxy Group]", 1)[0]
+        general = config.split("[General]\n", 1)[1].split("[Proxy Group]", 1)[0]
         required_lines = [
             "proxy-dns-server = 223.6.6.6,119.29.29.29,8.8.8.8,https://cloudflare-dns.com/dns-query#no-h3,tls://one.one.one.one,https://dns.google/dns-query#no-h3,tls://dns.google,https://dns.alidns.com/dns-query#no-h3,tls://dns.alidns.com,https://doh.pub/dns-query#no-h3,tls://dot.pub",
             "skip-proxy = 192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,localhost,*.local,captive.apple.com",
@@ -83,8 +83,8 @@ class ShadowrocketBuildTests(unittest.TestCase):
         ]
         for line in required_lines:
             with self.subTest(setting=line.split(" = ", 1)[0]):
-                self.assertIn(line + "\\n", general)
-                self.assertEqual(general.count(line + "\\n"), 1)
+                self.assertIn(line + "\n", general)
+                self.assertEqual(general.count(line + "\n"), 1)
         self.assertIn("# IPv6：", general)
         self.assertIn("# Hysteria2 本身基于 QUIC/UDP，保持允许更合适。", general)
         self.assertIn("update-url = https://raw.githubusercontent.com/", general)
